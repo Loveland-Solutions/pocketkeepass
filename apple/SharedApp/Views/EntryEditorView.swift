@@ -261,7 +261,9 @@ private struct FieldEditor: View {
         Binding(get: { field.value ?? "" }, set: { field.setValue($0) })
     }
 
-    /// Fixed dots, which give nothing away (not even the length), and a button to change it.
+    /// Fixed dots, which give nothing away (not even the length), and buttons to change, show,
+    /// or copy it. On the Mac the editor takes the entry's place in the window, so without show
+    /// and copy here the value couldn't be seen while editing.
     private var unfetched: some View {
         HStack {
             VStack(alignment: .leading, spacing: 4) {
@@ -273,6 +275,33 @@ private struct FieldEditor: View {
                 .buttonStyle(.borderless)
                 .disabled(fetching)
                 .accessibilityLabel(Text("Change \(label)"))
+            if entryId != nil, field.previousKey != nil {
+                Button(action: copyUnfetched) {
+                    Image(systemName: "doc.on.doc")
+                }
+                .buttonStyle(.borderless)
+                .disabled(fetching)
+                .accessibilityLabel(Text("Copy \(label)"))
+                Button {
+                    beginEditing(show: true)
+                } label: {
+                    Image(systemName: "eye")
+                }
+                .buttonStyle(.borderless)
+                .disabled(fetching)
+                .accessibilityLabel(Text("Show \(label)"))
+            }
+        }
+    }
+
+    /// Copies the protected value straight from the engine, without putting it in the form.
+    private func copyUnfetched() {
+        guard let entryId, let key = field.previousKey else { return }
+        Task {
+            guard var bytes = try? await engine(session, { try $0.revealField(entryId: entryId, key: key) }) else { return }
+            Clipboard.shared.copy(bytes)
+            bytes.wipe()
+            copied(label)
         }
     }
 
@@ -309,8 +338,10 @@ private struct FieldEditor: View {
         }
     }
 
-    /// Fetches the protected value so the user can change it.
-    private func beginEditing() {
+    /// Fetches the protected value so the user can change it, shown if `show`. Saving an
+    /// unchanged fetched value changes nothing (the engine compares).
+    private func beginEditing(show: Bool = false) {
+        if show { shown = true }
         guard let entryId, let key = field.previousKey else {
             field.setValue("")
             return
