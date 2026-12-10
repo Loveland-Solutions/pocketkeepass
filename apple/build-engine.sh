@@ -21,7 +21,10 @@ export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:/opt/homebrew/bin:$PATH"
 unset SDKROOT IPHONEOS_DEPLOYMENT_TARGET MACOSX_DEPLOYMENT_TARGET 2>/dev/null || true
 
 export IPHONEOS_DEPLOYMENT_TARGET=26.0
-export MACOSX_DEPLOYMENT_TARGET=15.0
+# No MACOSX_DEPLOYMENT_TARGET: rustc applies it to the macros and build scripts it links for this
+# Mac too, and from 12.0 up Xcode 27.2's linker writes those with chained fixups that macOS 27.2
+# refuses to load ("mis-aligned LINKEDIT string pool"). The Mac's engine is a static library, so
+# nothing here links it: the app does, with its own minimum (15.0). Rust's default (11.0) is older.
 
 # Rust keeps source paths in the library (for panic messages), and they start with the home
 # folder, whose name is the developer's account name. Rewritten to neutral ones, as the Android
