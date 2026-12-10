@@ -20,7 +20,7 @@ review notes, and screenshots. Entered through the App Store Connect API on 2026
 > It also never goes online. The app has no permission to use the network, so your passwords stay in your database file.
 >
 > YOUR FILE, YOUR CHOICE OF SYNC
-> PocketKeePass doesn't have its own cloud. You open a database file from your Mac or from any folder another app keeps in sync: iCloud Drive, Dropbox, OneDrive, Nextcloud. Changes are saved straight back to that file, and changes made on your other devices are picked up while the app is open. The same file works in KeePassXC, KeePass, and other KeePass apps, and in PocketKeePass on iPhone and Android.
+> PocketKeePass doesn't have its own cloud. You open a database file from your Mac or from any folder another app keeps in sync: iCloud Drive, Dropbox, OneDrive, Nextcloud. Changes are saved straight back to that file, and changes made on your other devices are picked up while the app is open. The same file works in KeePassXC, KeePass, and other KeePass apps, and in PocketKeePass on iPhone.
 >
 > WHAT IT DOES
 > • Unlock with your master password, a key file, or both
