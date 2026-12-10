@@ -6,7 +6,9 @@ allow it). Keep it in step with the app.
 
 KeePass's author asks that "KeePass" never be a separate word in an app's name, so the name is
 only "PocketKeePass", and the subtitle doesn't start with "KeePass". Apple doesn't allow other
-apps' names in keywords (guideline 2.3.7), so KeePassXC and the rest stay out of them.
+apps' names in keywords (guideline 2.3.7), so KeePassXC and the rest stay out of them. Never
+mention Android or other platforms (2.3.10), and keep Apple's product names (iOS, iPhone, Face ID)
+out of the name and subtitle (5.2.5): build 160 was rejected for both on 2026-12-09.
 
 ## App information
 
@@ -47,7 +49,7 @@ PocketKeePass opens and saves KeePass (.kdbx) password databases. It's free, it'
 It also never goes online. Your passwords stay in your database file, and the app contains no code that sends anything anywhere.
 
 YOUR FILE, YOUR CHOICE OF SYNC
-PocketKeePass doesn't have its own cloud. You pick a database file from your iPhone or from any storage app you already use: iCloud Drive, Dropbox, OneDrive, Nextcloud. Changes are saved straight back to that file, and changes made on your other devices are picked up while the app is open. The same file works in KeePassXC, KeePass, and other KeePass apps on your computer and on Android.
+PocketKeePass doesn't have its own cloud. You pick a database file from your iPhone or from any storage app you already use: iCloud Drive, Dropbox, OneDrive, Nextcloud. Changes are saved straight back to that file, and changes made on your other devices are picked up while the app is open. The same file works in KeePassXC, KeePass, and other KeePass apps on your computer.
 
 WHAT IT DOES
 • Unlock with your master password, a key file, or both
