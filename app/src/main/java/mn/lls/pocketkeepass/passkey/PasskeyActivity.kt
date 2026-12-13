@@ -1,5 +1,6 @@
 package mn.lls.pocketkeepass.passkey
 
+import android.app.PendingIntent
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
@@ -18,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.credentials.CreatePublicKeyCredentialResponse
+import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialResponse
 import androidx.credentials.PublicKeyCredential
 import androidx.credentials.exceptions.domerrors.DomError
@@ -47,6 +49,7 @@ import mn.lls.pocketkeepass.security.protectFromOverlays
 import mn.lls.pocketkeepass.ui.PasskeyCreateScreen
 import mn.lls.pocketkeepass.ui.PasskeyFailedScreen
 import mn.lls.pocketkeepass.ui.PasskeyLinkScreen
+import mn.lls.pocketkeepass.ui.PasskeyNoneScreen
 import mn.lls.pocketkeepass.ui.PasskeySaveFailedScreen
 import mn.lls.pocketkeepass.ui.PasskeySavingScreen
 import mn.lls.pocketkeepass.ui.UnlockScreen
@@ -165,6 +168,18 @@ class PasskeyActivity : ComponentActivity() {
             Step.Saving -> PasskeySavingScreen()
             is Step.SaveFailed -> PasskeySaveFailedScreen(step.problem, onRetry = { passkeys.answer(true) }, onCancel = { passkeys.answer(false) })
             is Step.Failed -> PasskeyFailedScreen(step.message, onClose = passkeys::cancel)
+            is Step.NoPasskeys -> PasskeyNoneScreen(
+                site = step.site,
+                onSettings = {
+                    try {
+                        CredentialManager.create(this).createSettingsPendingIntent().send()
+                    } catch (_: PendingIntent.CanceledException) {
+                        // A phone without that screen.
+                    }
+                    passkeys.cancel()
+                },
+                onClose = passkeys::cancel,
+            )
         }
     }
 

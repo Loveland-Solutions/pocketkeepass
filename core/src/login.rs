@@ -6,6 +6,8 @@
 //! - [`Database::login_candidates`] lists the entries already linked to that app or site (the
 //!   same ones autofill offers there), each saying whether it has the same username, and the
 //!   same password too. When one has both, there's nothing to save and the app asks nothing.
+//! - [`Database::link_for_autofill`] links an entry the user picked by hand to the app or site
+//!   it was filled into, so autofill offers it there by itself next time.
 //! - [`Database::save_login`] puts the login in a new entry, linked to the app or site so
 //!   autofill offers it there next time, or into one of those entries, whose previous version
 //!   goes into its history like any edit.
@@ -126,6 +128,52 @@ impl Database {
                 Ok(uuid)
             }
         }
+    }
+
+    /// Links an entry the user picked by hand (from search) to the app or website it was
+    /// filled into, so autofill offers it there by itself next time. The link goes into a new
+    /// `KP2A_URL` field (`androidapp://<package>`, or the site's `https://host`), so the
+    /// entry's own URL is left alone; the previous version goes into its history like any edit.
+    ///
+    /// Returns false, changing nothing, when autofill already offers the entry there. Fails with
+    /// [`Error::Invalid`] for a web page in an app that isn't a verified browser (the site is
+    /// only that app's claim), and for an entry autofill never offers (in the recycle bin, or in
+    /// a group left out of searches).
+    pub fn link_for_autofill(&mut self, uuid: &[u8; 16], target: FillTarget<'_>) -> Result<bool> {
+        let link = match target {
+            FillTarget::App { .. } | FillTarget::Web { .. } => links(target)?.url,
+            FillTarget::AppWeb { .. } => {
+                return Err(Error::Invalid(
+                    "A web page shown inside an app can't be linked to an entry this way.".into(),
+                ));
+            }
+        };
+        if self
+            .autofill_matches(target)
+            .iter()
+            .any(|hit| hit.entry.uuid().as_ref() == Some(uuid))
+        {
+            return Ok(false);
+        }
+        let mut searchable = false;
+        self.for_each_searchable(|entry, _| searchable |= entry.uuid().as_ref() == Some(uuid));
+        if !searchable {
+            self.find_entry(uuid).ok_or(Error::NotFound)?;
+            return Err(Error::Invalid(
+                "Autofill never offers this entry: it's in the recycle bin, or in a group left out of searches.".into(),
+            ));
+        }
+        let hit = self.find_entry(uuid).ok_or(Error::NotFound)?;
+        let mut fields = keep_all(&hit.entry);
+        let key = free_extra_url(&fields);
+        fields.push(set(&key, link, false));
+        let tags = tags_of(&hit.entry);
+        let edit = EntryEdit {
+            fields: edit_from(&fields),
+            tags: tags.iter().map(String::as_str).collect(),
+        };
+        self.update_entry(uuid, &edit)?;
+        Ok(true)
     }
 }
 

@@ -49,6 +49,7 @@ import mn.lls.pocketkeepass.files.RecentDatabase
 import mn.lls.pocketkeepass.files.fingerprint
 import mn.lls.pocketkeepass.security.AutoLockSettings
 import mn.lls.pocketkeepass.security.QuickUnlock
+import mn.lls.pocketkeepass.security.QuickUnlockUnavailableException
 import mn.lls.pocketkeepass.security.QuickUnlockSetting
 import mn.lls.pocketkeepass.security.decodeUtf8
 import mn.lls.pocketkeepass.security.toUtf8Bytes
@@ -135,6 +136,12 @@ sealed interface UnlockError {
      * unlock has been turned off.
      */
     data object QuickUnlockInvalidated : UnlockError
+
+    /**
+     * The Keystore failed for a reason other than its key being deleted. Quick unlock stays on:
+     * it may work next time.
+     */
+    data object QuickUnlockFailed : UnlockError
 
     /** The stored key no longer opens the database: its master key changed. Quick unlock has been turned off. */
     data object QuickUnlockOutdated : UnlockError
@@ -573,7 +580,12 @@ class DatabaseViewModel(app: Application) : AndroidViewModel(app) {
             _state.value = locked(locked.database, locked.keyFile).copy(error = locked.error, backup = locked.backup)
             return
         }
-        val cipher = quickUnlock.decryptingCipher(locked.database.uri)
+        val cipher = try {
+            quickUnlock.decryptingCipher(locked.database.uri)
+        } catch (_: QuickUnlockUnavailableException) {
+            _state.value = locked.copy(error = UnlockError.QuickUnlockFailed)
+            return
+        }
         if (cipher == null) {
             _state.value = locked.copy(quickUnlock = false, error = UnlockError.QuickUnlockInvalidated)
             return
@@ -692,6 +704,8 @@ class DatabaseViewModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.Default) {
                 val hash = try {
                     quickUnlock.keyHash(cipher)
+                } catch (e: QuickUnlockUnavailableException) {
+                    throw e // may pass: quick unlock stays on
                 } catch (e: GeneralSecurityException) {
                     throw QuickUnlockBrokenException(e)
                 }
@@ -747,6 +761,8 @@ class DatabaseViewModel(app: Application) : AndroidViewModel(app) {
                 Result.failure(e)
             } catch (e: QuickUnlockBrokenException) {
                 Result.failure(e)
+            } catch (e: QuickUnlockUnavailableException) {
+                Result.failure(e)
             } finally {
                 onDone()
             }
@@ -755,6 +771,7 @@ class DatabaseViewModel(app: Application) : AndroidViewModel(app) {
                 val error = when {
                     e is CantReadException -> UnlockError.CantRead(e.keyFile)
                     e is QuickUnlockBrokenException -> UnlockError.QuickUnlockInvalidated
+                    e is QuickUnlockUnavailableException -> UnlockError.QuickUnlockFailed
                     viaQuickUnlock && e is KeePassException.WrongKey -> UnlockError.QuickUnlockOutdated
                     else -> UnlockError.Engine(e.userMessage(getApplication<Application>().resources))
                 }
@@ -1020,6 +1037,29 @@ class DatabaseViewModel(app: Application) : AndroidViewModel(app) {
                 null // closed by lock() before the call started
             }
         }
+    }
+
+    /**
+     * Links [entryId], picked by hand in the autofill chooser, to the app or website being
+     * filled in, so autofill offers it there by itself next time; then saves. A KDBX 3 database
+     * is upgraded first (the chooser said so). Returns whether it was linked: false if the
+     * database was locked meanwhile, or the engine refused (an entry autofill never offers).
+     * The save runs in the session's own scope, so the caller may close straight after.
+     */
+    suspend fun linkForAutofill(entryId: String, target: FillTarget): Boolean {
+        val db = database ?: return false
+        val linked = withContext(Dispatchers.Default) {
+            try {
+                if (db.summary().needsUpgrade) db.upgradeToKdbx4()
+                db.linkForAutofill(entryId, target)
+            } catch (_: KeePassException) {
+                false
+            } catch (_: IllegalStateException) {
+                false // closed by lock() before the call started
+            }
+        }
+        if (linked) session.changed()
+        return linked
     }
 
     /**

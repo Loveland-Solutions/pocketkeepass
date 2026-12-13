@@ -1,6 +1,7 @@
 package mn.lls.pocketkeepass.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -23,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -36,6 +39,7 @@ import mn.lls.pocketkeepass.R
 import mn.lls.pocketkeepass.core.EntryItem
 import mn.lls.pocketkeepass.core.ItemIcon
 import mn.lls.pocketkeepass.core.SearchResult
+import mn.lls.pocketkeepass.security.AccessibleToToolsOnly
 import mn.lls.pocketkeepass.ui.theme.PocketKeePassTheme
 
 /**
@@ -141,6 +145,44 @@ fun AutofillScreen(
             }
         }
     }
+}
+
+/**
+ * Asked after an entry was picked from search: whether to remember it for this app or site, so
+ * autofill offers it there by itself next time. Either way the entry is filled in.
+ */
+@Composable
+fun RememberForAutofillDialog(
+    entryTitle: String,
+    destination: FillDestination,
+    needsUpgrade: Boolean,
+    onRemember: () -> Unit,
+    onJustFill: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.autofill_remember_title)) },
+        text = {
+            AccessibleToToolsOnly() // a dialog is a window of its own
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.autofill_remember_explained, entryTitle))
+                Text(destination.name, style = MaterialTheme.typography.titleSmall)
+                destination.label?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (needsUpgrade) {
+                    Text(
+                        stringResource(R.string.autofill_remember_upgrade),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onRemember) { Text(stringResource(R.string.autofill_remember)) } },
+        dismissButton = { TextButton(onClick = onJustFill) { Text(stringResource(R.string.autofill_just_fill)) } },
+    )
 }
 
 @Preview(showBackground = true)

@@ -16,8 +16,14 @@ import Security
 /// face or fingerprint makes it unreadable for good, so someone who adds their own face can't
 /// use it. `WhenPasscodeSetThisDeviceOnly` keeps it out of iCloud Keychain and backups, and iOS
 /// deletes it if the passcode is turned off. Nothing else is stored: in UserDefaults, only which
-/// database it belongs to (`RecentDatabase.id`) and the face/fingerprint set's fingerprint
-/// (`LADomainState`), so a change is explained before the prompt instead of failing after it.
+/// database it belongs to (`RecentDatabase.id`).
+///
+/// Only the Keychain decides that the item can't be used anymore. The app used to compare the
+/// face/fingerprint set's fingerprint (`LADomainState`) with one saved when it was turned on, and
+/// turned quick unlock off when they differed; that value turned out to differ between processes
+/// (the AutoFill extension) and, apparently, over time on a Mac with nothing changed, so quick
+/// unlock kept turning itself off (2026-12-13). A passing failure (the Keychain busy, the device
+/// locked) leaves it on, too.
 ///
 /// There's one slot, as on Android: the app remembers one database at a time.
 ///
@@ -152,8 +158,6 @@ final class QuickUnlock {
             .deviceOwnerAuthenticationWithBiometrics,
             localizedReason: String(localized: "Turn on unlocking with \(biometry.kind.name)")
         )
-        // The face/fingerprint set as it is now, from the check that just passed.
-        let state = context.domainState.biometry.stateHash
         let service = self.service
         let status = try await Task.detached(priority: .userInitiated) { () throws -> OSStatus in
             var hash = try open.keyHash()
@@ -162,7 +166,7 @@ final class QuickUnlock {
         }.value
         guard status == errSecSuccess else { throw KeychainRefused(status: status) }
         defaults.set(database.id, forKey: Keys.database)
-        defaults.set(state, forKey: Keys.biometryState)
+        defaults.removeObject(forKey: Keys.biometryState) // no longer used
         revision += 1
     }
 
@@ -176,37 +180,23 @@ final class QuickUnlock {
 
     // MARK: Unlocking
 
-    /// Whether the stored hash can still be used: nil if so, otherwise why not. `.invalidated`
-    /// turns quick unlock off.
-    ///
-    /// `comparingFaces` is false in the AutoFill extension: iOS gives each app and extension its
-    /// own value for the set of faces (`LADomainState`), so the one stored by the app never
-    /// matches there. The Keychain still refuses the item after a change, and [keyHash] then
-    /// turns quick unlock off.
-    func check(_ database: RecentDatabase, biometry: Biometry, comparingFaces: Bool = true) -> Unusable? {
+    /// Whether the stored hash can be used now: nil if so, otherwise why not. Never turns quick
+    /// unlock off: only the Keychain refusing the item after a Face ID check does ([keyHash]).
+    /// With every face or fingerprint removed the item can't be read again, but that's found
+    /// out when one is set up and tried, and explained then.
+    func check(_ database: RecentDatabase, biometry: Biometry) -> Unusable? {
         guard isEnabled(for: database) else { return .off }
         if isPasswordDue(database) { return .passwordDue }
         switch biometry.state {
-        case .ready(let state):
-            // `.biometryCurrentSet` already makes the item unreadable after a change; this says
-            // so before the prompt instead of after it.
-            if comparingFaces, state != defaults.data(forKey: Keys.biometryState) {
-                disable()
-                return .invalidated
-            }
-            return nil
-        case .notEnrolled:
-            // Every face or fingerprint was removed: the item can never be read again.
-            disable()
-            return .invalidated
-        case .lockedOut, .unavailable:
-            return .unavailable
+        case .ready: return nil
+        case .lockedOut, .notEnrolled, .unavailable: return .unavailable
         }
     }
 
     /// Asks for Face ID, then reads the stored hash with that check. The caller wipes the
-    /// result. Throws `LAError` from the prompt, or [Invalidated] if the hash is gone (iOS
-    /// deleted it, or the faces changed after [check]), which also turns quick unlock off.
+    /// result. Throws `LAError` from the prompt; [Invalidated] if the item is gone (iOS deleted
+    /// it, or the faces or fingerprints changed), which also turns quick unlock off; or
+    /// [Unreadable] if the Keychain failed in a way that may pass, which leaves it on.
     func keyHash(_ database: RecentDatabase, biometry: Biometry) async throws -> Data {
         let context = LAContext()
         context.localizedFallbackTitle = String(localized: "Use master password")
@@ -216,16 +206,24 @@ final class QuickUnlock {
         )
         let checked = Unchecked(context)
         let service = self.service
-        let hash = await Task.detached(priority: .userInitiated) {
+        let read = await Task.detached(priority: .userInitiated) {
             defer { checked.value.invalidate() }
             return Self.read(service: service, account: database.id, context: checked.value)
         }.value
-        guard let hash else {
+        switch read {
+        case .success(let hash):
+            return hash
+        case .failure(let failure) where Self.goneStatuses.contains(failure.status):
             disable()
             throw Invalidated()
+        case .failure(let failure):
+            throw Unreadable(status: failure.status, kind: biometry.kind)
         }
-        return hash
     }
+
+    /// What the Keychain says when the item is gone for good: deleted, or refused because the
+    /// faces or fingerprints changed (`.biometryCurrentSet`), with a check that just passed.
+    nonisolated static let goneStatuses: Set<OSStatus> = [errSecItemNotFound, errSecAuthFailed]
 
     /// The hash no longer opens the database: the master key changed elsewhere.
     func outdated() {
@@ -263,8 +261,8 @@ final class QuickUnlock {
     }
 
     /// Reads the hash with an LAContext that just passed Face ID, so the Keychain doesn't ask
-    /// again. Nil if the item is gone or can't be read anymore.
-    nonisolated private static func read(service: String, account: String, context: LAContext) -> Data? {
+    /// again. Fails with the Keychain's status if it can't.
+    nonisolated private static func read(service: String, account: String, context: LAContext) -> Result<Data, KeychainStatus> {
         let query: [CFString: Any] = [
             kSecClass: kSecClassGenericPassword,
             kSecUseDataProtectionKeychain: true,
@@ -275,8 +273,10 @@ final class QuickUnlock {
             kSecUseAuthenticationContext: context,
         ]
         var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess else { return nil }
-        return result as? Data
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        guard status == errSecSuccess else { return .failure(KeychainStatus(status)) }
+        guard let data = result as? Data else { return .failure(KeychainStatus(errSecItemNotFound)) }
+        return .success(data)
     }
 
     nonisolated private static func deleteItems(service: String) {
@@ -314,13 +314,29 @@ final class QuickUnlock {
         case off
         /// The master password has to be typed first.
         case passwordDue
-        /// Faces, fingerprints, or the passcode changed: turned off.
-        case invalidated
-        /// Face ID is turned off for the app, or locked after too many tries.
+        /// Face ID is turned off for the app, locked after too many tries, or has no faces or
+        /// fingerprints set up.
         case unavailable
     }
 
     struct Invalidated: Error {}
+
+    /// A Keychain status, as an error.
+    struct KeychainStatus: Error, Hashable {
+        let status: OSStatus
+        init(_ status: OSStatus) { self.status = status }
+    }
+
+    /// The Keychain couldn't hand over the item this time, for a reason that doesn't mean it's
+    /// gone (busy, the device locked meanwhile, …). Quick unlock stays on.
+    struct Unreadable: LocalizedError {
+        let status: OSStatus
+        let kind: Biometry.Kind
+
+        var errorDescription: String? {
+            String(localized: "Unlocking with \(kind.name) didn’t work this time (error \(Int(status))). It’s still on: try again, or use your master password.")
+        }
+    }
 
     /// The Keychain wouldn't keep the item, with its status code.
     struct KeychainRefused: Error {

@@ -94,11 +94,7 @@ final class UnlockModel {
         guard !autoPrompted else { return }
         autoPrompted = true
         refreshBiometry()
-        guard canQuickUnlock(quickUnlock) else {
-            // Says why now, rather than when the user reaches for the button.
-            if let recent, quickUnlock.check(recent, biometry: biometry) == .invalidated { invalidated() }
-            return
-        }
+        guard canQuickUnlock(quickUnlock) else { return }
         self.quickUnlock(into: session, quickUnlock: quickUnlock)
     }
 
@@ -108,7 +104,6 @@ final class UnlockModel {
         refreshBiometry()
         switch quickUnlock.check(recent, biometry: biometry) {
         case nil: break
-        case .invalidated: invalidated(); return
         case .off, .passwordDue: return
         case .unavailable:
             if biometry.state == .lockedOut {

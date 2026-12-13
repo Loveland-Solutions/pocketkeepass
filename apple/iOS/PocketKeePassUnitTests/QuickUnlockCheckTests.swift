@@ -2,9 +2,9 @@ import Foundation
 import Testing
 @testable import PocketKeePass
 
-/// What `QuickUnlock.check` decides before any Face ID prompt. The Keychain's own refusal after
-/// the faces change can't be tried in the simulator (it doesn't enforce `.biometryCurrentSet`),
-/// so this is the part that says why, and turns quick unlock off, without a prompt.
+/// What `QuickUnlock.check` decides before any Face ID prompt. It never turns quick unlock off:
+/// only the Keychain's refusal after a Face ID check does (which the simulator can't show: it
+/// doesn't enforce `.biometryCurrentSet`).
 @MainActor
 struct QuickUnlockCheckTests {
     private let defaults: UserDefaults
@@ -20,7 +20,6 @@ struct QuickUnlockCheckTests {
         quickUnlock = QuickUnlock(defaults: defaults, service: suite)
         // Turned on for `database` with `faces` enrolled, and the password typed just now.
         defaults.set(database.id, forKey: QuickUnlock.Keys.database)
-        defaults.set(faces, forKey: QuickUnlock.Keys.biometryState)
         quickUnlock.passwordTyped(database)
     }
 
@@ -33,20 +32,26 @@ struct QuickUnlockCheckTests {
         #expect(quickUnlock.isEnabled(for: database))
     }
 
-    @Test func otherFacesTurnItOff() {
-        #expect(quickUnlock.check(database, biometry: biometry(.ready(Data([9])))) == .invalidated)
-        #expect(!quickUnlock.isEnabled(for: database))
+    /// The set of faces' fingerprint (`LADomainState`) isn't compared anymore: it changed on a
+    /// Mac with nothing changed, and quick unlock kept turning itself off.
+    @Test func aDifferentFaceSetFingerprintLeavesItOn() {
+        #expect(quickUnlock.check(database, biometry: biometry(.ready(Data([9])))) == nil)
+        #expect(quickUnlock.isEnabled(for: database))
     }
 
-    @Test func removingEveryFaceTurnsItOff() {
-        #expect(quickUnlock.check(database, biometry: biometry(.notEnrolled)) == .invalidated)
-        #expect(!quickUnlock.isEnabled(for: database))
-    }
-
-    @Test func lockedOutOrRefusedLeavesItOn() {
+    @Test func lockedOutRefusedOrNoFacesLeavesItOn() {
         #expect(quickUnlock.check(database, biometry: biometry(.lockedOut)) == .unavailable)
         #expect(quickUnlock.check(database, biometry: biometry(.unavailable)) == .unavailable)
+        #expect(quickUnlock.check(database, biometry: biometry(.notEnrolled)) == .unavailable)
         #expect(quickUnlock.isEnabled(for: database))
+    }
+
+    @Test func onlyAMissingOrRefusedItemCountsAsGone() {
+        #expect(QuickUnlock.goneStatuses.contains(errSecItemNotFound))
+        #expect(QuickUnlock.goneStatuses.contains(errSecAuthFailed))
+        #expect(!QuickUnlock.goneStatuses.contains(errSecInteractionNotAllowed))
+        #expect(!QuickUnlock.goneStatuses.contains(errSecMissingEntitlement))
+        #expect(!QuickUnlock.goneStatuses.contains(errSecUserCanceled))
     }
 
     @Test func thePasswordComesFirstWhenDue() {

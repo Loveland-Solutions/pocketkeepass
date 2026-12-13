@@ -6,14 +6,18 @@ import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import androidx.core.content.edit
+import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import java.security.ProviderException
+import java.security.UnrecoverableKeyException
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -139,35 +143,63 @@ class QuickUnlock(context: Context) {
     /**
      * A cipher that can decrypt [database]'s stored hash once the user passes the biometric
      * prompt, or null if quick unlock no longer works: Android deleted the key because
-     * biometrics or the screen lock changed. In that case quick unlock is turned off.
+     * biometrics or the screen lock changed, or what's stored is gone or damaged. In that case
+     * quick unlock is turned off.
+     *
+     * Throws [QuickUnlockUnavailableException] when the Keystore fails for any other reason. That
+     * can be passing (the Keystore busy, or still starting up), so quick unlock stays on: turning
+     * it off would make the user type the master password and turn it on again for nothing.
      */
+    @Throws(QuickUnlockUnavailableException::class)
     fun decryptingCipher(database: Uri): Cipher? {
         if (!isEnabledFor(database)) return null
+        val iv = try {
+            prefs.getString(IV, null)?.let { Base64.decode(it, Base64.NO_WRAP) }
+        } catch (_: IllegalArgumentException) {
+            null // not valid base64
+        }
+        val key = try {
+            keyStore().getKey(KEY_ALIAS, null) as? SecretKey
+        } catch (e: GeneralSecurityException) {
+            if (e is UnrecoverableKeyException) null else throw QuickUnlockUnavailableException(e)
+        } catch (e: IOException) {
+            throw QuickUnlockUnavailableException(e) // the Keystore couldn't be loaded
+        }
+        if (iv == null || key == null) {
+            disable()
+            return null
+        }
         return try {
-            val iv = Base64.decode(prefs.getString(IV, null) ?: throw GeneralSecurityException("no IV"), Base64.NO_WRAP)
-            val key = keyStore().getKey(KEY_ALIAS, null) as? SecretKey ?: throw GeneralSecurityException("no key")
             Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, iv)) }
-        } catch (_: GeneralSecurityException) {
-            // Usually KeyPermanentlyInvalidatedException.
+        } catch (_: KeyPermanentlyInvalidatedException) {
+            // Biometrics were added or removed, or the screen lock was turned off.
             disable()
             null
-        } catch (_: IllegalArgumentException) {
-            disable() // the stored IV isn't valid base64
-            null
+        } catch (e: GeneralSecurityException) {
+            throw QuickUnlockUnavailableException(e)
         }
     }
 
     /**
      * Decrypts the stored hash with an authenticated cipher from [decryptingCipher]. The caller
-     * wipes the result. Throws if the stored data was damaged.
+     * wipes the result. Throws [AEADBadTagException] (or [GeneralSecurityException] with
+     * nothing stored) if what's stored is damaged or gone, and [QuickUnlockUnavailableException]
+     * if the Keystore failed in a way that may pass.
      */
-    @Throws(GeneralSecurityException::class)
+    @Throws(GeneralSecurityException::class, QuickUnlockUnavailableException::class)
     fun keyHash(cipher: Cipher): ByteArray {
         val sealed = prefs.getString(SEALED, null) ?: throw GeneralSecurityException("quick unlock was turned off")
-        return try {
-            cipher.doFinal(Base64.decode(sealed, Base64.NO_WRAP))
+        val bytes = try {
+            Base64.decode(sealed, Base64.NO_WRAP)
         } catch (e: IllegalArgumentException) {
             throw GeneralSecurityException(e)
+        }
+        return try {
+            cipher.doFinal(bytes)
+        } catch (e: AEADBadTagException) {
+            throw e // damaged
+        } catch (e: GeneralSecurityException) {
+            throw QuickUnlockUnavailableException(e)
         }
     }
 
@@ -229,6 +261,12 @@ class QuickUnlock(context: Context) {
         const val DEFAULT_INTERVAL = 14
     }
 }
+
+/**
+ * The Keystore failed in a way that doesn't mean quick unlock's key is gone: it may work next
+ * time, so quick unlock stays on.
+ */
+class QuickUnlockUnavailableException(cause: Throwable) : Exception(cause)
 
 /** When the master password was last typed: the phone's boot count then, and its uptime clock. */
 internal data class PasswordTyped(val bootCount: Int, val elapsedMs: Long)

@@ -31,11 +31,13 @@ import mn.lls.pocketkeepass.DatabaseState
 import mn.lls.pocketkeepass.DatabaseViewModel
 import mn.lls.pocketkeepass.PocketKeePassApp
 import mn.lls.pocketkeepass.R
+import mn.lls.pocketkeepass.core.EntryItem
 import mn.lls.pocketkeepass.core.SearchResult
 import mn.lls.pocketkeepass.security.AccessibleToToolsOnly
 import mn.lls.pocketkeepass.security.protectFromOverlays
 import mn.lls.pocketkeepass.ui.AutofillScreen
 import mn.lls.pocketkeepass.ui.FillDestination
+import mn.lls.pocketkeepass.ui.RememberForAutofillDialog
 import mn.lls.pocketkeepass.ui.UnlockScreen
 import mn.lls.pocketkeepass.ui.theme.PocketKeePassTheme
 
@@ -107,6 +109,8 @@ class AutofillActivity : ComponentActivity() {
                     is DatabaseState.Unlocked -> {
                         // The entries linked to the app or site. Null until they're known.
                         var linked by remember { mutableStateOf<List<SearchResult>?>(null) }
+                        // An entry picked from search, while asking whether to remember it here.
+                        var remembering by remember { mutableStateOf<EntryItem?>(null) }
                         LaunchedEffect(Unit) {
                             if (entryId != null) {
                                 fillIn(fill, entryId)
@@ -129,9 +133,37 @@ class AutofillActivity : ComponentActivity() {
                                 linked = matches,
                                 searchQuery = viewModel.searchQuery,
                                 results = current.results,
-                                onPick = { entry -> lifecycleScope.launch { fillIn(fill, entry.id) } },
+                                onPick = { entry ->
+                                    // Picked from search for an app or verified site: offer to
+                                    // remember it there. Not for a page in an unverified app,
+                                    // whose site is only the app's claim.
+                                    if (matches.none { it.entry.id == entry.id } && !fill.unverifiedBrowser) {
+                                        remembering = entry
+                                    } else {
+                                        lifecycleScope.launch { fillIn(fill, entry.id) }
+                                    }
+                                },
                                 onCancel = ::cancel,
                             )
+                            remembering?.let { entry ->
+                                RememberForAutofillDialog(
+                                    entryTitle = entry.title.ifEmpty { getString(R.string.untitled_entry) },
+                                    destination = target,
+                                    needsUpgrade = current.summary.needsUpgrade,
+                                    onRemember = {
+                                        remembering = null
+                                        lifecycleScope.launch {
+                                            viewModel.linkForAutofill(entry.id, fill.target)
+                                            fillIn(fill, entry.id)
+                                        }
+                                    },
+                                    onJustFill = {
+                                        remembering = null
+                                        lifecycleScope.launch { fillIn(fill, entry.id) }
+                                    },
+                                    onDismiss = { remembering = null },
+                                )
+                            }
                         }
                     }
                 }
