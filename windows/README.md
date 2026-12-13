@@ -74,7 +74,7 @@ name and value, and `click`, `type`, `key`, and `wait` drive it. From the Mac:
 
 ```sh
 prlctl exec "Windows 11" --current-user powershell -NoProfile -ExecutionPolicy Bypass \
-    -File '\\Mac\Repositories\passthekey\windows\tools\uia.ps1' dump
+    -File '\\Mac\Repositories\pocketkeepass\windows\tools\uia.ps1' dump
 ```
 
 (`\\Mac\Repositories` rather than `Y:`: the drive letter doesn't exist for `prlctl exec`'s
