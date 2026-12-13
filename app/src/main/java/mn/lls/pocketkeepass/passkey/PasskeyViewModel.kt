@@ -9,6 +9,7 @@ import androidx.credentials.CreatePublicKeyCredentialRequest
 import androidx.credentials.GetPublicKeyCredentialOption
 import androidx.credentials.provider.BeginGetCredentialRequest
 import androidx.credentials.provider.BeginGetCredentialResponse
+import androidx.credentials.provider.BeginGetPublicKeyCredentialOption
 import androidx.credentials.provider.ProviderCreateCredentialRequest
 import androidx.credentials.provider.ProviderGetCredentialRequest
 import androidx.lifecycle.AndroidViewModel
@@ -38,6 +39,8 @@ import mn.lls.pocketkeepass.core.PasskeyCreation
 import mn.lls.pocketkeepass.core.PasskeyTarget
 import mn.lls.pocketkeepass.core.UnlockedDatabase
 import mn.lls.pocketkeepass.ui.userMessage
+import org.json.JSONException
+import org.json.JSONObject
 
 /**
  * One passkey request, from the moment the database is open until there's an answer for
@@ -79,6 +82,13 @@ class PasskeyViewModel(app: Application) : AndroidViewModel(app) {
 
         /** It can't be done, and this says why. */
         data class Failed(val message: String) : Step
+
+        /**
+         * Unlocked, and the database holds no passkey for [site] (or for anything the request
+         * asked for, when [site] is null). Android listed PocketKeePass only because it couldn't
+         * know that while the database was locked.
+         */
+        data class NoPasskeys(val site: String?) : Step
     }
 
     /** What goes back to Android. */
@@ -171,7 +181,21 @@ class PasskeyViewModel(app: Application) : AndroidViewModel(app) {
         val response = withContext(Dispatchers.Default) {
             PocketPasskeyService.signInEntries(getApplication(), request, database, browsers, includeUnlinked = true)
         } ?: throw Locked()
+        if (response.credentialEntries.isEmpty()) {
+            // Said here rather than with an empty list, which left the owner looking at
+            // PocketKeePass and Cancel with no idea why. Closing cancels this step.
+            val site = request.beginGetCredentialOptions.filterIsInstance<BeginGetPublicKeyCredentialOption>()
+                .firstNotNullOfOrNull { rpId(it.requestJson) }
+            ask<Unit>(Step.NoPasskeys(site))
+        }
         return Outcome.Entries(response)
+    }
+
+    /** The site a request is for, only to name it on screen. Matching is the engine's. */
+    private fun rpId(requestJson: String): String? = try {
+        JSONObject(requestJson).optString("rpId").takeIf { it.isNotBlank() }
+    } catch (_: JSONException) {
+        null
     }
 
     private suspend fun signIn(request: ProviderGetCredentialRequest, entryId: String): Outcome? {

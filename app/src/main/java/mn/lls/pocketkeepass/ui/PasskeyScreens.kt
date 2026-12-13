@@ -208,6 +208,20 @@ fun PasskeyFailedScreen(message: String, onClose: () -> Unit) {
     }
 }
 
+/**
+ * Unlocked, but no passkey here for [site]. Says where else to look: Android asks only the
+ * password managers turned on in its settings, and PocketKeePass can't pass the request on.
+ */
+@Composable
+fun PasskeyNoneScreen(site: String?, onSettings: () -> Unit, onClose: () -> Unit) {
+    BackHandler(onBack = onClose)
+    val message = if (site != null) stringResource(R.string.passkey_none_for, site) else stringResource(R.string.passkey_none)
+    PasskeyMessage(message + "\n\n" + stringResource(R.string.passkey_none_explained)) {
+        TextButton(onClick = onSettings) { Text(stringResource(R.string.passkey_none_settings)) }
+        Button(onClick = onClose) { Text(stringResource(R.string.close)) }
+    }
+}
+
 @Composable
 internal fun PasskeyFrame(
     label: String,

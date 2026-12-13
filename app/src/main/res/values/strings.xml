@@ -60,6 +60,7 @@
     <string name="biometric_unlock_title">Unlock database</string>
     <string name="use_master_password">Use master password</string>
     <string name="biometric_invalidated">Biometric unlock was turned off because the fingerprints, face, or screen lock on this device changed. Unlock with your master password, then turn it back on in settings.</string>
+    <string name="biometric_failed">Biometric unlock didn\'t work this time. It\'s still on: try again, or unlock with your master password.</string>
     <string name="biometric_outdated">Biometric unlock was turned off because this database\'s master password or key file changed. Unlock with the new one, then turn it back on in settings.</string>
     <plurals name="biometric_password_due">
         <item quantity="one">Type your master password this time. PocketKeePass asks for it after the phone restarts and every day, so you don\'t forget it. Biometric unlock stays on.</item>
@@ -260,6 +261,11 @@
     <string name="autofill_linked">These entries are saved for this app or site. Search to use a different one.</string>
     <string name="autofill_none_linked">No entry is saved for %1$s. Search for the one to use, and check first that this is the app or site you mean: its username and password will be filled in there.</string>
     <string name="autofill_pick_explained">The entry you pick will be filled in to %1$s.</string>
+    <string name="autofill_remember_title">Remember this entry here?</string>
+    <string name="autofill_remember_explained">Next time, autofill offers “%1$s” straight away on:</string>
+    <string name="autofill_remember_upgrade">This upgrades the database to KDBX 4, which apps that only know KDBX 3 can\'t open.</string>
+    <string name="autofill_remember">Remember and fill in</string>
+    <string name="autofill_just_fill">Just fill in</string>
     <string name="autofill_unverified_browser">This app says the page is from %1$s. PocketKeePass can\'t check that, so it only offers entries saved for both this app and that website. Check the address yourself before you search for another entry.</string>
     <string name="autofill_nothing_to_fill">That entry has nothing to fill in here.</string>
 
@@ -369,6 +375,10 @@ PocketKeePass can\'t check whether this app belongs to %2$s. Only allow it if yo
     <string name="passkey_other_signer">%1$s isn\'t the app this passkey belongs to: an app with that name is linked to it, but signed by someone else. PocketKeePass won\'t let it sign in.</string>
     <string name="passkey_unknown_caller">PocketKeePass couldn\'t tell which app is asking.</string>
     <string name="passkey_bad_request">The sign-in request couldn\'t be read.</string>
+    <string name="passkey_none_for">This database has no passkey for %1$s.</string>
+    <string name="passkey_none">This database has no passkey for this sign-in.</string>
+    <string name="passkey_none_explained">Android asked PocketKeePass because it can\'t see inside a locked database. If the passkey is in another password manager, turn that one on too under Passwords, passkeys &amp; accounts in Android\'s settings (keep PocketKeePass as well). Android then lists both.</string>
+    <string name="passkey_none_settings">Open settings</string>
     <string name="passkeys">Passkeys</string>
     <string name="passkeys_switch">Sign in with passkeys kept in PocketKeePass</string>
     <string name="passkeys_explained">Android\'s settings decide which apps provide passkeys. Turn PocketKeePass on under Passwords, passkeys &amp; accounts. Passkeys are kept in the database like KeePassXC and KeePassDX keep them, so they work there too.</string>

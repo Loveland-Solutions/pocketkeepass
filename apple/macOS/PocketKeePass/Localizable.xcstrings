@@ -2293,6 +2293,16 @@
         }
       }
     },
+    "Unlocking with %@ didn’t work this time (error %lld). It’s still on: try again, or use your master password.": {
+      "localizations": {
+        "mn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Энэ удаад %1$@ ашиглан түгжээ тайлж чадсангүй (алдаа %2$lld). Энэ тохиргоо асаалттай хэвээр байна: дахин оролдох эсвэл үндсэн нууц үгээ ашиглана уу."
+          }
+        }
+      }
+    },
     "Unlocking with %@ was turned off because the fingerprints or the password on this Mac changed. Unlock with your master password, then turn it back on in settings.": {
       "localizations": {
         "mn": {

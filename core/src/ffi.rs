@@ -664,6 +664,15 @@ impl UnlockedDatabase {
         })
     }
 
+    /// Links an entry the user picked by hand to the app or website it was filled into, so
+    /// autofill offers it there by itself next time (a new `KP2A_URL` field). Returns false,
+    /// changing nothing, if autofill already offers it there. See the engine's
+    /// `Database::link_for_autofill`. Only in memory until saved, like every change.
+    pub fn link_for_autofill(&self, entry_id: String, target: FillTarget) -> Result<bool> {
+        let id = parse_id(&entry_id)?;
+        self.with_mut(|db| db.link_for_autofill(&id, fill_target(&target)))
+    }
+
     /// The entry with this id, for the entry screen. Fails with `NotFound` if there's none.
     /// Protected values are left out; see `reveal_field`.
     pub fn entry(&self, id: String) -> Result<EntryDetails> {

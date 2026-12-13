@@ -130,11 +130,8 @@ final class AutoFillModel {
         guard let recent, !isUnlocking, !isUnlocked else { return }
         interacted()
         biometry = QuickUnlock.biometry()
-        switch quickUnlock.check(recent, biometry: biometry, comparingFaces: false) {
+        switch quickUnlock.check(recent, biometry: biometry) {
         case nil: break
-        case .invalidated:
-            error = Self.biometryChangedMessage(biometry.kind.name)
-            return
         case .off, .passwordDue: return
         case .unavailable:
             if biometry.state == .lockedOut {

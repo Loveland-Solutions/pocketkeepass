@@ -258,6 +258,7 @@ private fun UnlockError.message(): String = when (this) {
     is UnlockError.Biometric -> message
     UnlockError.QuickUnlockInvalidated -> stringResource(R.string.biometric_invalidated)
     UnlockError.QuickUnlockOutdated -> stringResource(R.string.biometric_outdated)
+    UnlockError.QuickUnlockFailed -> stringResource(R.string.biometric_failed)
     UnlockError.CantRestore -> stringResource(R.string.cant_restore_backup)
     UnlockError.CantSaveBackup -> stringResource(R.string.cant_save_backup)
 }

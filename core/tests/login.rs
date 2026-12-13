@@ -296,3 +296,105 @@ fn nothing_is_saved_without_a_password_or_a_place_to_link() {
     assert_eq!(titles(&db, web("example.com")), ["Example"]);
     assert_eq!(field(&db, &id("11"), "Password"), "example-pw");
 }
+
+fn app(package: &str) -> FillTarget<'_> {
+    FillTarget::App { package }
+}
+
+#[test]
+fn an_entry_picked_by_hand_is_linked_to_the_app_and_offered_there_next_time() {
+    let mut db = database();
+    assert!(titles(&db, app("com.microsoft.office.outlook")).is_empty());
+    // "Example" keeps its own URL; the app goes into a field of its own.
+    assert!(
+        db.link_for_autofill(&id("11"), app("com.microsoft.office.outlook"))
+            .unwrap()
+    );
+    assert_eq!(
+        titles(&db, app("com.microsoft.office.outlook")),
+        ["Example"]
+    );
+    assert_eq!(field(&db, &id("11"), "URL"), "https://example.com/account");
+    assert_eq!(
+        field(&db, &id("11"), "KP2A_URL"),
+        "androidapp://com.microsoft.office.outlook"
+    );
+    // Still offered on its site, with its protected username and password untouched.
+    assert_eq!(titles(&db, web("example.com")), ["Example"]);
+    assert_eq!(field(&db, &id("11"), "Password"), "example-pw");
+    // The version before the link went into the history, after the one already there.
+    let hit = db.find_entry(&id("11")).unwrap();
+    assert_eq!(hit.entry.history().count(), 2);
+    // Already linked: nothing changes.
+    assert!(
+        !db.link_for_autofill(&id("11"), app("com.microsoft.office.outlook"))
+            .unwrap()
+    );
+    assert_eq!(db.find_entry(&id("11")).unwrap().entry.history().count(), 2);
+}
+
+#[test]
+fn a_link_takes_the_next_free_field_name() {
+    let mut db = database();
+    // "Site And App" already has KP2A_URL and KP2A_URL_1.
+    assert!(
+        db.link_for_autofill(&id("15"), app("com.example.third"))
+            .unwrap()
+    );
+    assert_eq!(
+        field(&db, &id("15"), "KP2A_URL_2"),
+        "androidapp://com.example.third"
+    );
+    assert_eq!(
+        field(&db, &id("15"), "KP2A_URL"),
+        "androidapp://com.example.both"
+    );
+    assert_eq!(titles(&db, app("com.example.third")), ["Site And App"]);
+    assert_eq!(titles(&db, app("com.example.both")), ["Site And App"]);
+}
+
+#[test]
+fn an_entry_picked_for_a_website_is_linked_to_that_site() {
+    let mut db = database();
+    assert!(
+        db.link_for_autofill(&id("19"), web("login.live.com"))
+            .unwrap()
+    );
+    assert_eq!(field(&db, &id("19"), "KP2A_URL"), "https://login.live.com");
+    assert_eq!(titles(&db, web("login.live.com")), ["No URL"]);
+    // An entry already offered there (by parent domain) isn't changed.
+    assert!(
+        !db.link_for_autofill(&id("11"), web("login.example.com"))
+            .unwrap()
+    );
+}
+
+#[test]
+fn entries_autofill_never_offers_and_app_pages_are_not_linked() {
+    let mut db = database();
+    let page = FillTarget::AppWeb {
+        package: "com.example.app",
+        domain: "example.com",
+        plain_http: false,
+    };
+    assert!(matches!(
+        db.link_for_autofill(&id("19"), page),
+        Err(Error::Invalid(_))
+    ));
+    // The recycle bin, and a group hidden from search.
+    for entry in ["1d", "1c"] {
+        assert!(matches!(
+            db.link_for_autofill(&id(entry), app("com.example.new")),
+            Err(Error::Invalid(_))
+        ));
+        assert_eq!(field(&db, &id(entry), "KP2A_URL"), "");
+    }
+    assert!(matches!(
+        db.link_for_autofill(&[0x99; 16], app("com.example.new")),
+        Err(Error::NotFound)
+    ));
+    assert!(matches!(
+        db.link_for_autofill(&id("19"), app("com.ex ample")),
+        Err(Error::Invalid(_))
+    ));
+}

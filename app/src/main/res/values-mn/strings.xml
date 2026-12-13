@@ -68,6 +68,7 @@
     <string name="biometric_unlock_title">Өгөгдлийн сангийн түгжээг тайлах</string>
     <string name="use_master_password">Үндсэн нууц үг ашиглах</string>
     <string name="biometric_invalidated">Энэ төхөөрөмжийн хурууны хээ, царай эсвэл дэлгэцийн түгжээ өөрчлөгдсөн тул биометрээр түгжээ тайлахыг унтраалаа. Үндсэн нууц үгээрээ түгжээг тайлаад, тохиргооноос дахин асаана уу.</string>
+    <string name="biometric_failed">Энэ удаад биометрээр түгжээ тайлж чадсангүй. Энэ тохиргоо асаалттай хэвээр байна: дахин оролдох эсвэл үндсэн нууц үгээрээ түгжээг тайлна уу.</string>
     <string name="biometric_outdated">Энэ өгөгдлийн сангийн үндсэн нууц үг эсвэл түлхүүр файл өөрчлөгдсөн тул биометрээр түгжээ тайлахыг унтраалаа. Шинэ нууц үгээрээ түгжээг тайлаад, тохиргооноос дахин асаана уу.</string>
     <plurals name="biometric_password_due">
         <item quantity="one">Энэ удаа үндсэн нууц үгээ бичнэ үү. Мартахгүйн тулд PocketKeePass үүнийг утсыг дахин асаасны дараа болон өдөр бүр асуудаг. Биометрээр тайлах тохиргоо асаалттай хэвээр байна.</item>
@@ -256,6 +257,11 @@
     <string name="autofill_linked">Эдгээр бичлэгийг энэ апп эсвэл сайтад зориулж хадгалсан. Өөр бичлэг ашиглах бол хайна уу.</string>
     <string name="autofill_none_linked">Энэ апп эсвэл сайтад (%1$s) хадгалсан бичлэг алга. Ашиглах бичлэгээ хайна уу. Гэхдээ эхлээд энэ нь таны бодож буй апп эсвэл сайт мөн эсэхийг шалгаарай: сонгосон бичлэгийн хэрэглэгчийн нэр, нууц үг тэнд бөглөгдөнө.</string>
     <string name="autofill_pick_explained">Таны сонгосон бичлэг энд бөглөгдөнө: %1$s.</string>
+    <string name="autofill_remember_title">Энэ бичлэгийг энд санах уу?</string>
+    <string name="autofill_remember_explained">Дараагийн удаа автоматаар бөглөх үйлчилгээ «%1$s» бичлэгийг дараахад шууд санал болгоно:</string>
+    <string name="autofill_remember_upgrade">Ингэснээр өгөгдлийн санг KDBX 4 болгон шинэчилнэ. Зөвхөн KDBX 3 мэддэг аппууд түүнийг нээж чадахгүй.</string>
+    <string name="autofill_remember">Санаад бөглөх</string>
+    <string name="autofill_just_fill">Зөвхөн бөглөх</string>
     <string name="autofill_unverified_browser">Энэ апп хуудсыг дараах вэбсайтынх гэж мэдэгдэж байна: %1$s. PocketKeePass үүнийг шалгаж чадахгүй тул зөвхөн энэ апп болон тэр вэбсайтын аль алинд нь зориулж хадгалсан бичлэгүүдийг санал болгоно. Өөр бичлэг хайхаасаа өмнө хаягийг өөрөө шалгаарай.</string>
     <string name="autofill_nothing_to_fill">Тэр бичлэгт энд бөглөх зүйл алга.</string>
 
@@ -360,6 +366,10 @@
     <string name="passkey_other_signer">%1$s нь энэ нэвтрэх түлхүүрийн эзэн апп биш: ийм нэртэй апп үүнтэй холбогдсон ч өөр хүн гарын үсэг зурсан байна. PocketKeePass түүнийг нэвтрүүлэхгүй.</string>
     <string name="passkey_unknown_caller">PocketKeePass ямар апп хүсэлт гаргаж байгааг тодорхойлж чадсангүй.</string>
     <string name="passkey_bad_request">Нэвтрэх хүсэлтийг уншиж чадсангүй.</string>
+    <string name="passkey_none_for">Энэ өгөгдлийн санд %1$s сайтад зориулсан нэвтрэх түлхүүр алга.</string>
+    <string name="passkey_none">Энэ өгөгдлийн санд энэ нэвтрэлтэд зориулсан нэвтрэх түлхүүр алга.</string>
+    <string name="passkey_none_explained">Түгжээтэй өгөгдлийн сангийн доторхийг Android харж чаддаггүй тул PocketKeePass-аас асуусан. Нэвтрэх түлхүүр өөр нууц үгийн менежерт байгаа бол Android-ийн тохиргооны «Нууц үг, нэвтрэх түлхүүр ба бүртгэл» хэсэгт түүнийг бас асаана уу (PocketKeePass-ыг ч асаалттай үлдээнэ). Тэгвэл Android хоёуланг нь жагсаана.</string>
+    <string name="passkey_none_settings">Тохиргоог нээх</string>
     <string name="passkeys">Нэвтрэх түлхүүр</string>
     <string name="passkeys_switch">PocketKeePass доторх нэвтрэх түлхүүрээр нэвтрэх</string>
     <string name="passkeys_explained">Аль аппууд нэвтрэх түлхүүр нийлүүлэхийг Android-ийн тохиргоо шийддэг. «Нууц үг, нэвтрэх түлхүүр ба бүртгэл» хэсэгт PocketKeePass аппыг асаана уу. Нэвтрэх түлхүүрүүдийг KeePassXC, KeePassDX хадгалдагтай адилаар өгөгдлийн санд хадгалдаг тул тэдгээр дээр ч ажиллана.</string>
