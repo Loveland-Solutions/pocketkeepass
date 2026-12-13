@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// The Entry menu: copying the selected entry's fields, opening its URL, and auto-typing it,
@@ -6,6 +7,11 @@ import SwiftUI
 /// ⌘C belongs to Edit › Copy, so Copy Password takes it only while the entry list has the
 /// keyboard focus (the list itself has nothing to copy, so Edit › Copy is off then). Anywhere
 /// else, in the search field, the editor, or text selected in the entry, ⌘C copies text as usual.
+///
+/// SwiftUI's focus state doesn't follow every click: selecting text in the entry (a selectable
+/// `Text`) leaves it saying the list has the focus, and ⌘C then copied the password instead of
+/// the selection. So the shortcut asks AppKit what has the keyboard focus when it's pressed, and
+/// hands ⌘C to Edit › Copy unless that's the list itself.
 struct EntryActions {
     let copyUsername: @MainActor () -> Void
     let copyPassword: @MainActor () -> Void
@@ -29,7 +35,9 @@ struct EntryCommands: Commands {
             Button("Copy Username") { actions?.copyUsername() }
                 .keyboardShortcut("b", modifiers: .command)
                 .disabled(actions == nil)
-            Button("Copy Password") { actions?.copyPassword() }
+            Button("Copy Password") {
+                if Self.listHasKeyboardFocus { actions?.copyPassword() } else { Self.copySelectedText() }
+            }
                 .keyboardShortcut("c", modifiers: .command)
                 .disabled(actions?.listFocused != true)
             Button("Copy URL") { actions?.copyURL() }
@@ -43,5 +51,15 @@ struct EntryCommands: Commands {
                 .keyboardShortcut("v", modifiers: [.command, .shift])
                 .disabled(actions == nil)
         }
+    }
+
+    /// Whether AppKit's first responder is a list (SwiftUI's `List` is a table view underneath).
+    @MainActor private static var listHasKeyboardFocus: Bool {
+        NSApp.keyWindow?.firstResponder is NSTableView
+    }
+
+    /// Edit › Copy: whatever has the keyboard focus copies its own selection.
+    @MainActor private static func copySelectedText() {
+        NSApp.sendAction(#selector(NSText.copy(_:)), to: nil, from: nil)
     }
 }
