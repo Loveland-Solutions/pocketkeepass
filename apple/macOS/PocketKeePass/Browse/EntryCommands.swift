@@ -1,4 +1,5 @@
 import AppKit
+import OSLog
 import SwiftUI
 
 /// The Entry menu: copying the selected entry's fields, opening its URL, and auto-typing it,
@@ -8,10 +9,11 @@ import SwiftUI
 /// keyboard focus (the list itself has nothing to copy, so Edit › Copy is off then). Anywhere
 /// else, in the search field, the editor, or text selected in the entry, ⌘C copies text as usual.
 ///
-/// SwiftUI's focus state doesn't follow every click: selecting text in the entry (a selectable
-/// `Text`) leaves it saying the list has the focus, and ⌘C then copied the password instead of
-/// the selection. So the shortcut asks AppKit what has the keyboard focus when it's pressed, and
-/// hands ⌘C to Edit › Copy unless that's the list itself.
+/// SwiftUI gets this wrong for text selected in the entry: a selectable `Text` is an AppKit text
+/// view underneath, but selecting in it doesn't give it the keyboard focus, so Edit › Copy never
+/// reaches it (the system beeps) while its right-click Copy works. So ⌘C stays on while an entry
+/// is shown and decides when it's pressed: the password if the entry list has the focus, else
+/// whatever has the focus copies its own selection, else the text view holding a selection.
 struct EntryActions {
     let copyUsername: @MainActor () -> Void
     let copyPassword: @MainActor () -> Void
@@ -36,10 +38,14 @@ struct EntryCommands: Commands {
                 .keyboardShortcut("b", modifiers: .command)
                 .disabled(actions == nil)
             Button("Copy Password") {
-                if Self.listHasKeyboardFocus { actions?.copyPassword() } else { Self.copySelectedText() }
+                if actions?.listFocused == true, Self.listHasKeyboardFocus {
+                    actions?.copyPassword()
+                } else {
+                    Self.copySelectedText()
+                }
             }
                 .keyboardShortcut("c", modifiers: .command)
-                .disabled(actions?.listFocused != true)
+                .disabled(actions == nil)
             Button("Copy URL") { actions?.copyURL() }
                 .keyboardShortcut("u", modifiers: [.command, .shift])
                 .disabled(actions == nil)
@@ -58,8 +64,35 @@ struct EntryCommands: Commands {
         NSApp.keyWindow?.firstResponder is NSTableView
     }
 
-    /// Edit › Copy: whatever has the keyboard focus copies its own selection.
+    /// The text view holding a selection, preferring the one with the keyboard focus (a field
+    /// being typed in), else any in the window (selected but never focused, see above); failing
+    /// both, Edit › Copy for whatever has the focus, which beeps if nothing takes it. The text
+    /// views come first because SwiftUI's own views may answer Copy without copying anything.
     @MainActor private static func copySelectedText() {
-        NSApp.sendAction(#selector(NSText.copy(_:)), to: nil, from: nil)
+        let window = NSApp.keyWindow
+        if let text = window?.firstResponder as? NSTextView, hasSelection(text) {
+            text.copy(nil)
+        } else if let view = window?.contentView, let text = textViewWithSelection(in: view) {
+            text.copy(nil)
+        } else if !NSApp.sendAction(#selector(NSText.copy(_:)), to: nil, from: nil) {
+            // Which kind of view had the focus (a class name, never any text), to see why.
+            Logger(subsystem: "mn.lls.pocketkeepass", category: "copy")
+                .notice("⌘C found nothing to copy; focus: \(String(describing: window?.firstResponder.map { type(of: $0) }), privacy: .public)")
+            NSSound.beep()
+        }
+    }
+
+    private static func hasSelection(_ text: NSTextView) -> Bool {
+        text.selectedRanges.contains { $0.rangeValue.length > 0 }
+    }
+
+    private static func textViewWithSelection(in view: NSView) -> NSTextView? {
+        if let text = view as? NSTextView, hasSelection(text) {
+            return text
+        }
+        for subview in view.subviews {
+            if let found = textViewWithSelection(in: subview) { return found }
+        }
+        return nil
     }
 }
