@@ -9,8 +9,8 @@ only "PocketKeePass", and the subtitle doesn't start with "KeePass". Apple doesn
 apps' names in keywords (guideline 2.3.7), so KeePassXC and the rest stay out of them. Never
 mention Android or other platforms (2.3.10), and keep Apple's product names (iOS, iPhone, Face ID)
 out of the name and subtitle (5.2.5): build 160 was rejected for both on 2026-12-09. Keep prices
-("Free") out of the name, subtitle, and keywords, and trademarks (KeePass, Face ID) out of the
-keywords (2.3.7): build 160 was rejected for that on 2026-12-13, after "Free" went into the subtitle.
+("Free") out of the name, subtitle, and keywords (2.3.7), and Apple's trademarks (Face ID, Touch
+ID) out of the keywords. `keepass` stays: the app opens KeePass files, and Apple didn't flag it: build 160 was rejected for that on 2026-12-13, after "Free" went into the subtitle.
 
 ## App information
 
@@ -42,7 +42,7 @@ passkeys in Safari and apps, with Face ID.
 
 ## Keywords (100)
 
-kdbx,password manager,password vault,autofill,passkeys,totp,2fa,offline,open source,key file
+keepass,kdbx,password manager,password vault,autofill,passkeys,totp,2fa,offline,open source,key file
 
 ## Description
 

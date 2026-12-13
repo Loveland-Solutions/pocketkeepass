@@ -11,7 +11,7 @@ review notes, and screenshots. Entered through the App Store Connect API on 2026
 
 ## Keywords (100)
 
-> kdbx,password manager,password vault,autofill,passkeys,totp,2fa,offline,open source,key file
+> keepass,kdbx,password manager,password vault,autofill,passkeys,totp,2fa,offline,open source,key file
 
 ## Description
 
