@@ -17,11 +17,21 @@ import org.json.JSONObject
  * app installed from outside a store could simply take a browser's package name.
  *
  * Everything else, including browsers that aren't on the list, is matched by package name only.
+ *
+ * With [forPasskeys], the list also has the apps on `res/raw/passkey_relays.txt`: Google Play
+ * services, which passes on a website's passkey request from another device (the QR code a
+ * computer's browser shows) after checking the site itself, and reports it as a browser does.
+ * Without it, PocketKeePass took Play services for an ordinary app and signed for its app origin,
+ * which the website rejected. It shows no web pages, so autofill never takes its word.
  */
-class TrustedBrowsers(private val context: Context) {
+class TrustedBrowsers(private val context: Context, private val forPasskeys: Boolean = false) {
     private val browsers: Map<String, List<ByteArray>> by lazy {
-        context.resources.openRawResource(R.raw.trusted_browsers).bufferedReader().useLines(::parseTrustedBrowsers)
+        val browsers = read(R.raw.trusted_browsers)
+        if (forPasskeys) browsers + read(R.raw.passkey_relays) else browsers
     }
+
+    private fun read(list: Int): Map<String, List<ByteArray>> =
+        context.resources.openRawResource(list).bufferedReader().useLines(::parseTrustedBrowsers)
 
     /**
      * The browser's entry in the "privileged apps" form Credential Manager's
