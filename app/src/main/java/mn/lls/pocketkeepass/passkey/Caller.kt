@@ -16,7 +16,8 @@ import mn.lls.pocketkeepass.core.PasskeyClient
  *
  * A website only counts when a **verified browser** reports it, exactly as for autofill: its
  * package name is on `trusted_browsers.txt` and the installed app is signed with the certificate
- * listed there. Every other app, including a browser that isn't on the list, is an [App], named
+ * listed there. Google Play services counts too (`passkey_relays.txt`): a passkey asked for with
+ * a QR code on a computer reaches PocketKeePass through it, and it reports the site it checked. Every other app, including a browser that isn't on the list, is an [App], named
  * by its package and signing certificates. The engine then builds the client data itself with
  * the app's `android:apk-key-hash` origin, which the site checks against the apps it allows; a
  * site address such an app claims is ignored.

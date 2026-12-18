@@ -51,4 +51,14 @@ class TrustedBrowsersTest {
         // Apps on Google's list that aren't browsers are left out when the list is made.
         assertFalse("com.google.android.gms" in browsers)
     }
+
+    @Test
+    fun `Play services is trusted for passkeys only`() {
+        // Passkeys asked for with a QR code on a computer reach PocketKeePass through it.
+        val relays = parseTrustedBrowsers(File("src/main/res/raw/passkey_relays.txt").readLines().asSequence())
+        assertEquals(setOf("com.google.android.gms"), relays.keys)
+        // Its release certificate (Google's list has several).
+        val playServices = "7ce83c1b71f3d572fed04c8d40c5cb10ff75e6d87d9df6fbd53f0468c2905053"
+        assertTrue(relays.getValue("com.google.android.gms").any { it.joinToString("") { b -> "%02x".format(b) } == playServices })
+    }
 }

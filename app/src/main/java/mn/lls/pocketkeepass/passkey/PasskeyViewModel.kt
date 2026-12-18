@@ -117,7 +117,7 @@ class PasskeyViewModel(app: Application) : AndroidViewModel(app) {
 
     private val pocket = app as PocketKeePassApp
     private val session = pocket.session
-    private val browsers = TrustedBrowsers(app)
+    private val browsers = TrustedBrowsers(app, forPasskeys = true)
     private val preferences = PasskeyPreferences(app)
 
     private val _step = MutableStateFlow<Step>(Step.Working)

@@ -50,7 +50,7 @@ import mn.lls.pocketkeepass.files.RecentDatabase
 @RequiresApi(34)
 class PocketPasskeyService : CredentialProviderService() {
     private val scope = MainScope()
-    private val browsers by lazy { TrustedBrowsers(this) }
+    private val browsers by lazy { TrustedBrowsers(this, forPasskeys = true) }
 
     override fun onBeginCreateCredentialRequest(
         request: BeginCreateCredentialRequest,
