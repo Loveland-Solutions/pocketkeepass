@@ -49,6 +49,7 @@ import mn.lls.pocketkeepass.files.RecentDatabase
 import mn.lls.pocketkeepass.files.fingerprint
 import mn.lls.pocketkeepass.security.AutoLockSettings
 import mn.lls.pocketkeepass.security.QuickUnlock
+import mn.lls.pocketkeepass.security.QuickUnlockLost
 import mn.lls.pocketkeepass.security.QuickUnlockUnavailableException
 import mn.lls.pocketkeepass.security.QuickUnlockSetting
 import mn.lls.pocketkeepass.security.decodeUtf8
@@ -648,7 +649,8 @@ class DatabaseViewModel(app: Application) : AndroidViewModel(app) {
             when (current) {
                 is DatabaseState.Locked -> {
                     val fresh = locked(current.database, current.keyFile)
-                    current.copy(quickUnlock = fresh.quickUnlock, passwordDueDays = fresh.passwordDueDays)
+                    // Another screen (autofill, passkeys) may have found quick unlock gone meanwhile.
+                    current.copy(quickUnlock = fresh.quickUnlock, passwordDueDays = fresh.passwordDueDays, error = current.error ?: fresh.error)
                 }
                 is DatabaseState.Unlocked -> current.copy(quickUnlock = quickUnlock.setting(current.database.uri))
                 DatabaseState.NoDatabase -> current
@@ -775,7 +777,11 @@ class DatabaseViewModel(app: Application) : AndroidViewModel(app) {
                     viaQuickUnlock && e is KeePassException.WrongKey -> UnlockError.QuickUnlockOutdated
                     else -> UnlockError.Engine(e.userMessage(getApplication<Application>().resources))
                 }
-                if (error is UnlockError.QuickUnlockInvalidated || error is UnlockError.QuickUnlockOutdated) quickUnlock.disable()
+                when (error) {
+                    UnlockError.QuickUnlockInvalidated -> quickUnlock.lost(locked.database.uri, QuickUnlockLost.Invalidated)
+                    UnlockError.QuickUnlockOutdated -> quickUnlock.lost(locked.database.uri, QuickUnlockLost.Outdated)
+                    else -> {}
+                }
                 if (e is KeePassException.WrongKey && !viaQuickUnlock) clearPassword()
                 // Not UnsupportedVersion: that's a good file in a newer format (another app
                 // upgraded it), and restoring an older copy over it would throw its content away.
@@ -1196,15 +1202,24 @@ class DatabaseViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** The unlock screen for [database], with quick unlock offered if it's on, usable, and not waiting for the password. */
+    /**
+     * The unlock screen for [database], with quick unlock offered if it's on, usable, and not
+     * waiting for the password, or else why it turned itself off, if it did.
+     */
     private fun locked(database: Document, keyFile: Document?): DatabaseState.Locked {
         val on = quickUnlock.isAvailable && quickUnlock.isEnabledFor(database.uri)
         val due = on && quickUnlock.isPasswordDue(database.uri)
+        val lost = if (on) null else quickUnlock.lostReason(database.uri)
         return DatabaseState.Locked(
             database,
             keyFile,
             quickUnlock = on && !due,
             passwordDueDays = if (due) quickUnlock.intervalDays else null,
+            error = when (lost) {
+                QuickUnlockLost.Invalidated -> UnlockError.QuickUnlockInvalidated
+                QuickUnlockLost.Outdated -> UnlockError.QuickUnlockOutdated
+                null -> null
+            },
         )
     }
 

@@ -9,6 +9,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import android.util.Log
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import androidx.core.content.edit
@@ -22,6 +23,15 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+
+/** Why quick unlock turned itself off for a database, kept to explain it on later unlock screens. */
+enum class QuickUnlockLost {
+    /** Android deleted the key: biometrics or the screen lock changed. */
+    Invalidated,
+
+    /** The stored key hash no longer opens the database: its master key changed. */
+    Outdated,
+}
 
 /** What the settings dialog shows for quick unlock. */
 enum class QuickUnlockSetting {
@@ -72,11 +82,41 @@ class QuickUnlock(context: Context) {
         get() = policy.getInt(INTERVAL, DEFAULT_INTERVAL).takeIf { it in INTERVALS } ?: DEFAULT_INTERVAL
         set(days) = policy.edit { putInt(INTERVAL, days) }
 
-    /** The user just unlocked [database] by typing the master password (or with the key file alone). */
+    /**
+     * The user just unlocked [database] by typing the master password (or with the key file
+     * alone). That also ends [lostReason]'s explanation: it has done its job.
+     */
     fun passwordTyped(database: Uri) = policy.edit {
         putString(TYPED_DATABASE, database.toString())
         putInt(TYPED_BOOT, bootCount())
         putLong(TYPED_AT, SystemClock.elapsedRealtime())
+        remove(LOST_DATABASE)
+        remove(LOST_REASON)
+    }
+
+    /**
+     * Why quick unlock turned itself off for [database], if it did and the master password
+     * hasn't been typed since. Every unlock screen shows it, not only the one where it happened:
+     * that may have been an autofill or passkey screen the user closed without reading it.
+     */
+    fun lostReason(database: Uri): QuickUnlockLost? {
+        if (policy.getString(LOST_DATABASE, null) != database.toString()) return null
+        return QuickUnlockLost.entries.firstOrNull { it.name == policy.getString(LOST_REASON, null) }
+    }
+
+    /**
+     * Turns quick unlock off because it no longer works for [database], remembering why for
+     * [lostReason]. The question about turning it on is asked again after the next master
+     * password unlock.
+     */
+    fun lost(database: Uri, reason: QuickUnlockLost) {
+        wipe()
+        Log.i(TAG, "Quick unlock turned itself off: $reason")
+        policy.edit {
+            putString(LOST_DATABASE, database.toString())
+            putString(LOST_REASON, reason.name)
+        }
+        if (offers.getString(OFFERED, null) == database.toString()) offers.edit { remove(OFFERED) }
     }
 
     /**
@@ -160,23 +200,25 @@ class QuickUnlock(context: Context) {
         }
         val key = try {
             keyStore().getKey(KEY_ALIAS, null) as? SecretKey
+        } catch (e: UnrecoverableKeyException) {
+            if (isKeyGone(e)) null else throw unavailable(e)
         } catch (e: GeneralSecurityException) {
-            if (e is UnrecoverableKeyException) null else throw QuickUnlockUnavailableException(e)
+            throw unavailable(e)
         } catch (e: IOException) {
-            throw QuickUnlockUnavailableException(e) // the Keystore couldn't be loaded
+            throw unavailable(e) // the Keystore couldn't be loaded
         }
         if (iv == null || key == null) {
-            disable()
+            lost(database, QuickUnlockLost.Invalidated)
             return null
         }
         return try {
             Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, iv)) }
         } catch (_: KeyPermanentlyInvalidatedException) {
             // Biometrics were added or removed, or the screen lock was turned off.
-            disable()
+            lost(database, QuickUnlockLost.Invalidated)
             null
         } catch (e: GeneralSecurityException) {
-            throw QuickUnlockUnavailableException(e)
+            throw unavailable(e)
         }
     }
 
@@ -199,12 +241,29 @@ class QuickUnlock(context: Context) {
         } catch (e: AEADBadTagException) {
             throw e // damaged
         } catch (e: GeneralSecurityException) {
-            throw QuickUnlockUnavailableException(e)
+            throw unavailable(e)
         }
     }
 
-    /** Turns quick unlock off: forgets the encrypted hash and deletes the Keystore key. */
+    /** A Keystore failure that may pass, logged (it carries no secret) so a report can be traced. */
+    private fun unavailable(e: Exception): QuickUnlockUnavailableException {
+        Log.w(TAG, "The Keystore failed; quick unlock stays on", e)
+        return QuickUnlockUnavailableException(e)
+    }
+
+    /**
+     * Turns quick unlock off, because the user chose to or changed what it was made for:
+     * forgets the encrypted hash, deletes the Keystore key, and drops [lostReason]'s explanation.
+     */
     fun disable() {
+        wipe()
+        policy.edit {
+            remove(LOST_DATABASE)
+            remove(LOST_REASON)
+        }
+    }
+
+    private fun wipe() {
         prefs.edit { clear() }
         try {
             keyStore().deleteEntry(KEY_ALIAS)
@@ -240,6 +299,7 @@ class QuickUnlock(context: Context) {
     }
 
     companion object {
+        private const val TAG = "QuickUnlock"
         private const val KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "quick_unlock"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
@@ -255,6 +315,8 @@ class QuickUnlock(context: Context) {
         private const val TYPED_DATABASE = "typed_database"
         private const val TYPED_BOOT = "typed_boot_count"
         private const val TYPED_AT = "typed_elapsed_ms"
+        private const val LOST_DATABASE = "lost_database"
+        private const val LOST_REASON = "lost_reason"
 
         /** The choices for [intervalDays]. No "never": the point is that the password gets typed. */
         val INTERVALS = listOf(1, 3, 7, 14, 30)
@@ -267,6 +329,16 @@ class QuickUnlock(context: Context) {
  * time, so quick unlock stays on.
  */
 class QuickUnlockUnavailableException(cause: Throwable) : Exception(cause)
+
+/**
+ * Whether an [UnrecoverableKeyException] from `KeyStore.getKey` means Android deleted the key.
+ *
+ * Android (`AndroidKeyStoreSpi.engineGetKey`) turns a permanently invalidated key (biometrics or
+ * the screen lock changed) into this exception with only a message, and any other Keystore
+ * failure (busy, a system error) into this exception with the Keystore's error as its cause.
+ * Taking every one for "gone" turned quick unlock off after passing failures.
+ */
+internal fun isKeyGone(e: UnrecoverableKeyException): Boolean = e.cause == null
 
 /** When the master password was last typed: the phone's boot count then, and its uptime clock. */
 internal data class PasswordTyped(val bootCount: Int, val elapsedMs: Long)
