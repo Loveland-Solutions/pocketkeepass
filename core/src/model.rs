@@ -182,7 +182,7 @@ pub struct Icon {
     pub custom: Option<[u8; 16]>,
 }
 
-fn icon(el: &Element, default: u32) -> Icon {
+pub(crate) fn icon(el: &Element, default: u32) -> Icon {
     let standard = el
         .child_text("IconID")
         .trim()
@@ -459,6 +459,28 @@ mod icon_tests {
         assert_eq!(bank_icon(&db).standard, 12);
         bank(&mut db).children.retain(|c| c.name != "IconID");
         assert_eq!(bank_icon(&db).standard, DEFAULT_ENTRY_ICON);
+    }
+
+    #[test]
+    fn a_new_entry_skips_a_group_icon_whose_image_is_missing() {
+        let mut db = database();
+        let root = db.root().uuid().unwrap();
+        let path = db.locate_root().unwrap();
+        let group = crate::edit::at_mut(&mut db.inner.xml, &path);
+        set(group, "IconID", "19");
+        set(group, "CustomIconUUID", &BASE64.encode([0x99; 16]));
+        let edit = crate::edit::EntryEdit {
+            fields: vec![],
+            tags: vec![],
+        };
+        let id = db.create_entry(&root, &edit).unwrap();
+        assert_eq!(
+            db.find_entry(&id).unwrap().entry.icon(),
+            Icon {
+                standard: 19,
+                custom: None
+            }
+        );
     }
 
     #[test]

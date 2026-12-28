@@ -22,7 +22,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use zeroize::Zeroizing;
 
 use crate::error::{Error, Result};
-use crate::model::Database;
+use crate::model::{DEFAULT_ENTRY_ICON, DEFAULT_GROUP_ICON, Database, Icon, icon};
 use crate::util::random_bytes;
 use crate::xml::{Element, is_xml_char};
 
@@ -35,11 +35,13 @@ pub(crate) const GENERATOR: &str = "PocketKeePass";
 /// KeePass's own default for `HistoryMaxItems`, used when the database doesn't say.
 const DEFAULT_HISTORY_MAX_ITEMS: i64 = 10;
 
-/// The standard icons KeePass gives new items: a key for entries, a folder for groups, and a
-/// recycle bin for the recycle bin.
-const ENTRY_ICON: &str = "0";
+/// The standard icons KeePass gives new groups: a folder, and a recycle bin for the recycle bin.
+/// New entries take their group's icon (see [`Database::icon_for_new_entry`]).
 pub(crate) const GROUP_ICON: &str = "48";
 const RECYCLE_BIN_ICON: &str = "43";
+/// The plain folder icons (closed, open, and package). They say "group", not what's in it, so
+/// entries don't take them.
+const FOLDER_ICONS: [u32; 3] = [DEFAULT_GROUP_ICON, 49, 50];
 
 /// Seconds from 0001-01-01 (where KeePass counts from) to 1970-01-01 (where Unix does).
 pub(crate) const UNIX_EPOCH_IN_KEEPASS_SECONDS: i64 = 62_135_596_800;
@@ -96,7 +98,8 @@ struct NewField {
 }
 
 impl Database {
-    /// Adds an entry to a group and returns its new UUID.
+    /// Adds an entry to a group and returns its new UUID. It gets the group's icon, or a key if
+    /// the group has a plain folder.
     pub fn create_entry(&mut self, group: &[u8; 16], edit: &EntryEdit<'_>) -> Result<[u8; 16]> {
         let group_path = self.locate(group, Kind::Group).ok_or(Error::NotFound)?;
         let fields = self.resolve_fields(None, &edit.fields)?;
@@ -105,10 +108,15 @@ impl Database {
         let uuid = self.new_uuid()?;
         let now = self.now();
 
+        let icon = self.icon_for_new_entry(&group_path);
+
         let mut entry = Element::new("Entry");
         let children = &mut entry.children;
         children.push(leaf("UUID", &BASE64.encode(uuid)));
-        children.push(leaf("IconID", ENTRY_ICON));
+        children.push(leaf("IconID", &icon.standard.to_string()));
+        if let Some(custom) = icon.custom {
+            children.push(leaf("CustomIconUUID", &BASE64.encode(custom)));
+        }
         children.push(leaf("ForegroundColor", ""));
         children.push(leaf("BackgroundColor", ""));
         children.push(leaf("OverrideURL", ""));
@@ -134,6 +142,21 @@ impl Database {
         group.children.insert(at, entry);
         self.mark_changed();
         Ok(uuid)
+    }
+
+    /// The icon a new entry in this group starts with: the group's own, custom image included,
+    /// as in KeePass. A plain folder gives a key, and a custom image missing from the file is
+    /// left out.
+    fn icon_for_new_entry(&self, group_path: &[usize]) -> Icon {
+        let group = icon(at(&self.inner.xml, group_path), DEFAULT_GROUP_ICON);
+        Icon {
+            standard: if FOLDER_ICONS.contains(&group.standard) {
+                DEFAULT_ENTRY_ICON
+            } else {
+                group.standard
+            },
+            custom: (group.custom).filter(|uuid| self.custom_icon(uuid).is_some()),
+        }
     }
 
     /// Changes an entry's fields and tags. The entry's previous state goes into its history
