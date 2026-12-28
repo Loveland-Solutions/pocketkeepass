@@ -211,11 +211,15 @@ struct BrowserView: View {
         })
     }
 
-    /// The group tree's selection, which leaves the editor the same way.
+    /// The group tree's selection, which leaves the editor the same way. Choosing a group also
+    /// ends a search, so its entries show instead of the results.
     private var groupSelection: Binding<String?> {
         Binding(get: { selectedGroup }, set: { id in
             guard id != selectedGroup else { return }
-            leavingEditor { selectedGroup = id }
+            leavingEditor {
+                selectedGroup = id
+                query = ""
+            }
         })
     }
 
